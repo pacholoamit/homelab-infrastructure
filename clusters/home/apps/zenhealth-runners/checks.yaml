@@ -90,8 +90,8 @@ spec:
           # GitHub gives no jobs to a runner that is more than 30 days behind
           # its newest version (README.md, "Keep it current").
           image: ghcr.io/actions/actions-runner:2.339.1@sha256:c42d2486c3e48af611257202bf1616cceaa916d5b56d5a1c84a5a138d206e84f
-          # One job, and then a new container. The checkout and the caches are
-          # in the container, so they go with it.
+          # One job, and then a new container. Only bun's packages stay, because
+          # the line at home takes minutes for them (scripts/one-job.sh).
           command: ["/bin/bash", "/scripts/one-job.sh"]
           lifecycle:
             preStop:
@@ -100,6 +100,8 @@ spec:
           env:
             - name: LANG
               value: C.UTF-8
+            - name: BUN_INSTALL_CACHE_DIR
+              value: /home/runner/_work/.packages
           # A check that needs more than the limit is ended in its own container,
           # before the machine runs out for the apps beside it.
           resources:
@@ -119,10 +121,16 @@ spec:
             - name: state
               mountPath: /runner-state
               readOnly: true
+            - name: work
+              mountPath: /home/runner/_work
             - name: scripts
               mountPath: /scripts
               readOnly: true
       volumes:
+        # Goes with the pod.
+        - name: work
+          emptyDir:
+            sizeLimit: 10Gi
         - name: scripts
           configMap:
             name: zenhealth-runner-scripts

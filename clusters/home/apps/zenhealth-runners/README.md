@@ -15,13 +15,16 @@ key is. What keeps them apart does not depend on ZenHealth's workflow files, whi
 - **The runner for deploys refuses** every job that is not of `deploy-production.yml`, `agent-installers.yml` or
   `labs-installers.yml` on `main`, before its first step (`scripts/only-main.sh`). If one of them gets another name,
   change it there first.
-- **A runner takes one job**, and then its container is made new from the image (`scripts/one-job.sh`), so each job
-  starts from nothing, as on GitHub's machines. Its identity is mounted read-only. After several jobs in a row
-  Kubernetes waits a little longer each time before it starts the container again, up to five minutes.
+- **A runner takes one job**, and then its container is made new from the image (`scripts/one-job.sh`). Its identity is
+  mounted read-only. After several jobs in a row Kubernetes waits a little longer each time before it starts the
+  container again, up to five minutes.
+- **Only bun's packages stay for the next job**, on each runner its own: fetching them takes the line at home minutes.
+  They go with the pod.
 - **Neither reaches anything at home**: only the internet and the cluster's DNS (`network.yaml`).
 
-What stays: code of a pull request can read the identity of the runner for checks. Whoever has it could answer
-ZenHealth's checks in its place. No key is ever there.
+What this does not keep out: code of a pull request can read the identity of the runner for checks, and change a package
+that stays there. So whoever may write to ZenHealth's repository could make its checks say what they like. It never
+reaches a deploy or a key. When in doubt, delete the pod `zenhealth-checks-0`, and register the runner anew.
 
 Releases of ZenHealth do not run here: they need Windows and a Mac, and a Linux machine that is thrown away afterwards.
 
