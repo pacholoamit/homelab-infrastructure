@@ -8,6 +8,7 @@ configMapGenerator:
   - name: zenhealth-runner-scripts
     namespace: github-runners
     files:
+      - scripts/after-job.sh
       - scripts/one-job.sh
       - scripts/only-main.sh
       - scripts/register.sh

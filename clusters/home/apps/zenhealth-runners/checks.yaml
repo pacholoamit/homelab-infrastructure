@@ -1,7 +1,5 @@
 # The runner for ZenHealth's checks (pacholoamit/ZenHealth): what a pull request
-# brings runs here, and no key ever does. Runbook: README.md here. The design is
-# the ZenOS runners' (../zenos-runners/statefulset.yaml), without their npm
-# volume and their /dev/shm, which no job of ZenHealth's uses.
+# brings runs here, and no key ever does. Runbook: README.md here.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -12,10 +10,10 @@ metadata:
     glance/icon: si:githubactions
 spec:
   replicas: 1
-  # A change applies when the pod is deleted, which is safe only while its
-  # runner is idle (README.md, "Redeploy").
+  # A change here replaces the pod by itself. A job that is running is waited
+  # for (scripts/after-job.sh).
   updateStrategy:
-    type: OnDelete
+    type: RollingUpdate
   persistentVolumeClaimRetentionPolicy:
     whenDeleted: Retain
     whenScaled: Retain
@@ -30,12 +28,13 @@ spec:
       priorityClassName: homelab-ci
       automountServiceAccountToken: false
       enableServiceLinks: false
-      terminationGracePeriodSeconds: 30
+      terminationGracePeriodSeconds: 900
       securityContext:
-        # The image's runner user is uid/gid 950.
+        # The image's runner user.
         runAsNonRoot: true
-        runAsUser: 950
-        fsGroup: 950
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
@@ -52,7 +51,7 @@ spec:
                       - k3s-node-3
       initContainers:
         - name: register
-          image: ghcr.io/pacholoamit/zenos-runner:2.337.0@sha256:2bd6878f57051b9b8ae46f858f58be1d3f3baf6c1eb631774aa1cb6c40c2ed32
+          image: ghcr.io/actions/actions-runner:2.339.1@sha256:c42d2486c3e48af611257202bf1616cceaa916d5b56d5a1c84a5a138d206e84f
           command: ["/bin/bash", "/scripts/register.sh"]
           env:
             - name: RUNNER_NAME
@@ -88,14 +87,19 @@ spec:
               readOnly: true
       containers:
         - name: runner
-          # The ZenOS runners' image, by the same digest.
-          image: ghcr.io/pacholoamit/zenos-runner:2.337.0@sha256:2bd6878f57051b9b8ae46f858f58be1d3f3baf6c1eb631774aa1cb6c40c2ed32
-          # One job, and then a new container (scripts/one-job.sh). The checkout
-          # and the caches are in the container, so they go with it.
-          command: ["/usr/bin/tini", "--", "/bin/bash", "/scripts/one-job.sh"]
+          # GitHub gives no jobs to a runner that is more than 30 days behind
+          # its newest version (README.md, "Keep it current").
+          image: ghcr.io/actions/actions-runner:2.339.1@sha256:c42d2486c3e48af611257202bf1616cceaa916d5b56d5a1c84a5a138d206e84f
+          # One job, and then a new container. The checkout and the caches are
+          # in the container, so they go with it.
+          command: ["/bin/bash", "/scripts/one-job.sh"]
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/bash", "/scripts/after-job.sh"]
           env:
-            - name: BUN_INSTALL_CACHE_DIR
-              value: /home/runner/_work/.bun-install-cache
+            - name: LANG
+              value: C.UTF-8
           # A check that needs more than the limit is ended in its own container,
           # before the machine runs out for the apps beside it.
           resources:
@@ -106,7 +110,6 @@ spec:
             limits:
               memory: 5Gi
               ephemeral-storage: 12Gi
-          # No job of ZenHealth's needs sudo, so nothing here can gain rights.
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

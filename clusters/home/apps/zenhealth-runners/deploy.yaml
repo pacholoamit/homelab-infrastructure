@@ -10,10 +10,10 @@ metadata:
     glance/icon: si:githubactions
 spec:
   replicas: 1
-  # A change applies when the pod is deleted, which is safe only while its
-  # runner is idle (README.md, "Redeploy").
+  # A change here replaces the pod by itself. A job that is running is waited
+  # for (scripts/after-job.sh).
   updateStrategy:
-    type: OnDelete
+    type: RollingUpdate
   persistentVolumeClaimRetentionPolicy:
     whenDeleted: Retain
     whenScaled: Retain
@@ -28,12 +28,13 @@ spec:
       priorityClassName: homelab-ci
       automountServiceAccountToken: false
       enableServiceLinks: false
-      terminationGracePeriodSeconds: 30
+      terminationGracePeriodSeconds: 900
       securityContext:
-        # The image's runner user is uid/gid 950.
+        # The image's runner user.
         runAsNonRoot: true
-        runAsUser: 950
-        fsGroup: 950
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
@@ -49,10 +50,10 @@ spec:
                     operator: NotIn
                     values:
                       - k3s-node-1
-      containers:
-        - name: runner
-          # The ZenOS runners' image, by the same digest.
-          image: ghcr.io/pacholoamit/zenos-runner:2.337.0@sha256:2bd6878f57051b9b8ae46f858f58be1d3f3baf6c1eb631774aa1cb6c40c2ed32
+      initContainers:
+        - name: register
+          image: ghcr.io/actions/actions-runner:2.339.1@sha256:c42d2486c3e48af611257202bf1616cceaa916d5b56d5a1c84a5a138d206e84f
+          command: ["/bin/bash", "/scripts/register.sh"]
           env:
             - name: RUNNER_NAME
               value: k8s-zenhealth-deploy
@@ -60,11 +61,6 @@ spec:
               value: https://github.com/pacholoamit/ZenHealth
             - name: RUNNER_LABELS
               value: zenhealth-deploy
-            # Refuses every job but the deploy of `main`, before its first step.
-            - name: ACTIONS_RUNNER_HOOK_JOB_STARTED
-              value: /scripts/only-main.sh
-            - name: BUN_INSTALL_CACHE_DIR
-              value: /home/runner/_work/.bun-install-cache
             # Read only while the state volume is empty. The secret is there
             # only during a registration (README.md, "Register").
             - name: RUNNER_TOKEN
@@ -76,12 +72,9 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 512Mi
-              ephemeral-storage: 2Gi
+              memory: 256Mi
             limits:
-              memory: 3Gi
-              ephemeral-storage: 6Gi
-          # No job of ZenHealth's needs sudo, so nothing here can gain rights.
+              memory: 512Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -90,8 +83,44 @@ spec:
           volumeMounts:
             - name: state
               mountPath: /runner-state
-            - name: work
-              mountPath: /home/runner/_work
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+      containers:
+        - name: runner
+          # GitHub gives no jobs to a runner that is more than 30 days behind
+          # its newest version (README.md, "Keep it current").
+          image: ghcr.io/actions/actions-runner:2.339.1@sha256:c42d2486c3e48af611257202bf1616cceaa916d5b56d5a1c84a5a138d206e84f
+          # One job, and then a new container. The checkout and the caches are
+          # in the container, so they go with it.
+          command: ["/bin/bash", "/scripts/one-job.sh"]
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/bash", "/scripts/after-job.sh"]
+          env:
+            - name: LANG
+              value: C.UTF-8
+            # Refuses every job but the deploy of `main`, before its first step.
+            - name: ACTIONS_RUNNER_HOOK_JOB_STARTED
+              value: /scripts/only-main.sh
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+              ephemeral-storage: 2Gi
+            limits:
+              memory: 3Gi
+              ephemeral-storage: 6Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: state
+              mountPath: /runner-state
+              readOnly: true
             - name: scripts
               mountPath: /scripts
               readOnly: true
@@ -99,12 +128,6 @@ spec:
         - name: scripts
           configMap:
             name: zenhealth-runner-scripts
-        # The checkout and the package caches rebuild themselves, so they go
-        # with the pod. As Longhorn volumes they would claim disk that
-        # k3s-node-3 has no more of to promise.
-        - name: work
-          emptyDir:
-            sizeLimit: 4Gi
   volumeClaimTemplates:
     - metadata:
         name: state

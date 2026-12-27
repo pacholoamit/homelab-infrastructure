@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Makes the identity of the runner for checks, once, while /runner-state is
-# empty. It runs before the runner's own container, which never sees the token
+# Makes the runner's identity, once, while /runner-state is empty. It runs before the runner's own container, which never sees the token
 # and cannot write to /runner-state.
 set -euo pipefail
 if [ -s /runner-state/.runner ]; then exit 0; fi

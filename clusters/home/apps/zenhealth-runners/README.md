@@ -1,8 +1,8 @@
 # zenhealth-runners
 
 Two self-hosted GitHub Actions runners for `pacholoamit/ZenHealth`. GitHub ties a runner to one repository, so the
-ZenOS runners beside them (`../zenos-runners`) cannot take ZenHealth's jobs. They share the ZenOS runners' image and
-the namespace `github-runners`, which are described there. A runner's identity is on a small Longhorn volume.
+ZenOS runners beside them (`../zenos-runners`) cannot take ZenHealth's jobs. They share the namespace `github-runners`
+and nothing else: the image is GitHub's own. A runner's identity is on a small Longhorn volume.
 
 | Runner | Label | StatefulSet | What runs on it |
 |---|---|---|---|
@@ -14,9 +14,9 @@ key is. What keeps them apart does not depend on ZenHealth's workflow files, whi
 
 - **The runner for deploys refuses** every job but that of `deploy-production.yml` on `main`, before its first step
   (`scripts/only-main.sh`). If that workflow gets another name, change it there first.
-- **The runner for checks takes one job**, and then its container is made new from the image (`scripts/one-job.sh`), so
-  each check starts from nothing, as on GitHub's machines. Its identity is mounted read-only. After several jobs in a
-  row Kubernetes waits a little longer each time before it starts the container again, up to five minutes.
+- **A runner takes one job**, and then its container is made new from the image (`scripts/one-job.sh`), so each job
+  starts from nothing, as on GitHub's machines. Its identity is mounted read-only. After several jobs in a row
+  Kubernetes waits a little longer each time before it starts the container again, up to five minutes.
 - **Neither reaches anything at home**: only the internet and the cluster's DNS (`network.yaml`).
 
 What stays: code of a pull request can read the identity of the runner for checks. Whoever has it could answer
@@ -45,15 +45,21 @@ gh api repos/pacholoamit/ZenHealth/actions/runners --jq '.runners[] | {name, sta
 kubectl -n github-runners get pods -l 'app in (zenhealth-checks, zenhealth-deploy)' -o wide
 ```
 
-## Redeploy (after changing a StatefulSet or the image)
+## Keep it current
 
-Only while the runner shows `busy: false`: deleting its pod cancels the job that it is running. It keeps its identity.
+**GitHub gives no jobs to a runner that is more than 30 days behind its newest version.** It shows the runner as online
+all the same, and the jobs wait. What a runner updates by itself is gone with its container, so the image in both
+StatefulSets has to follow https://github.com/actions/runner/releases. Renovate proposes each version as a pull request
+here, and somebody has to merge it.
+
+## Change
+
+A change to a StatefulSet replaces the pod as soon as Flux applies it. A job that is running is waited for, up to 15
+minutes. A change to a script alone counts from the next container on. To start a runner again by hand:
 
 ```sh
-kubectl -n github-runners delete pod zenhealth-checks-0
+kubectl -n github-runners delete pod zenhealth-checks-0 --wait=false
 ```
-
-The image is the ZenOS runners', by its digest. Raise it here when it is raised there.
 
 ## Register
 
@@ -68,8 +74,7 @@ gh api -X POST repos/pacholoamit/ZenHealth/actions/runners/registration-token --
 1. For one that was removed, empty its state first: delete the claim `state-zenhealth-<checks|deploy>-0`
    (`--wait=false`), and nothing else.
 2. Delete its pod, and wait until GitHub shows the runner online.
-3. `kubectl -n github-runners delete secret zenhealth-runner-registration`, then delete the pod once more while it is
-   idle, so that no process keeps the token.
+3. `kubectl -n github-runners delete secret zenhealth-runner-registration`. The container that runs jobs never had it.
 
 ## Capacity
 

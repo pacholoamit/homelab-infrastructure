@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Starts the runner for checks, for one job. Then the container ends, and
-# Kubernetes makes a new one from the image: nothing that a pull request's code
-# left behind is there for the next.
+# Starts the runner, for one job. Then the container ends, and Kubernetes makes
+# a new one from the image: nothing that a job left behind is there for the next.
 set -euo pipefail
 cd /home/runner
 for f in .runner .credentials .credentials_rsaparams; do
