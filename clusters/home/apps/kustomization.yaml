@@ -10,6 +10,7 @@ resources:
   - pocket-id
   - termix
   - zenos-runners
+  - zenhealth-runners
   # - checkmate
   # - paperclip
   # - openclaw

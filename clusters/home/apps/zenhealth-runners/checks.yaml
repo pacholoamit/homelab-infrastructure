@@ -1,0 +1,111 @@
+# The runner for ZenHealth's checks (pacholoamit/ZenHealth): what a pull request
+# brings runs here, and no key ever does. Runbook: README.md here. The design is
+# the ZenOS runners' (../zenos-runners/statefulset.yaml), without their npm
+# volume and their /dev/shm, which no job of ZenHealth's uses.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: zenhealth-checks
+  namespace: github-runners
+  annotations:
+    glance/name: GitHub runner (ZenHealth checks)
+    glance/icon: si:githubactions
+spec:
+  replicas: 1
+  # A change applies when the pod is deleted, which is safe only while its
+  # runner is idle (README.md, "Redeploy").
+  updateStrategy:
+    type: OnDelete
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  selector:
+    matchLabels:
+      app: zenhealth-checks
+  template:
+    metadata:
+      labels:
+        app: zenhealth-checks
+    spec:
+      priorityClassName: homelab-ci
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        # The image's runner user is uid/gid 950.
+        runAsNonRoot: true
+        runAsUser: 950
+        fsGroup: 950
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  # The one worker with 16 GiB. The others have less free
+                  # than a check may use.
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - k3s-node-3
+      containers:
+        - name: runner
+          # The ZenOS runners' image, by the same digest.
+          image: ghcr.io/pacholoamit/zenos-runner:2.337.0@sha256:2bd6878f57051b9b8ae46f858f58be1d3f3baf6c1eb631774aa1cb6c40c2ed32
+          env:
+            - name: RUNNER_NAME
+              value: k8s-zenhealth-checks
+            - name: RUNNER_URL
+              value: https://github.com/pacholoamit/ZenHealth
+            - name: RUNNER_LABELS
+              value: zenhealth-checks
+            - name: BUN_INSTALL_CACHE_DIR
+              value: /home/runner/_work/.bun-install-cache
+            # Read only while the state volume is empty. The secret is there
+            # only during a registration (README.md, "Register").
+            - name: RUNNER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: zenhealth-runner-registration
+                  key: RUNNER_TOKEN
+                  optional: true
+          # A check that needs more than the limit is ended in its own container,
+          # before the machine runs out for the apps beside it.
+          resources:
+            requests:
+              cpu: 500m
+              memory: 3Gi
+              ephemeral-storage: 4Gi
+            limits:
+              memory: 5Gi
+              ephemeral-storage: 12Gi
+          # No job of ZenHealth's needs sudo, so nothing here can gain rights.
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: state
+              mountPath: /runner-state
+            - name: work
+              mountPath: /home/runner/_work
+      volumes:
+        # The checkout and the package caches rebuild themselves, so they go
+        # with the pod. As Longhorn volumes they would claim disk that
+        # k3s-node-3 has no more of to promise.
+        - name: work
+          emptyDir:
+            sizeLimit: 8Gi
+  volumeClaimTemplates:
+    - metadata:
+        name: state
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: longhorn
+        resources:
+          requests:
+            # A few files of some kilobytes.
+            storage: 128Mi
