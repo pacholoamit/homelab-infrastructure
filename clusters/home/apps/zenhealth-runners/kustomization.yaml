@@ -3,3 +3,13 @@ kind: Kustomization
 resources:
   - checks.yaml
   - deploy.yaml
+  - network.yaml
+configMapGenerator:
+  - name: zenhealth-runner-scripts
+    namespace: github-runners
+    files:
+      - scripts/one-job.sh
+      - scripts/only-main.sh
+      - scripts/register.sh
+generatorOptions:
+  disableNameSuffixHash: true

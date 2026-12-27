@@ -50,10 +50,10 @@ spec:
                     operator: In
                     values:
                       - k3s-node-3
-      containers:
-        - name: runner
-          # The ZenOS runners' image, by the same digest.
+      initContainers:
+        - name: register
           image: ghcr.io/pacholoamit/zenos-runner:2.337.0@sha256:2bd6878f57051b9b8ae46f858f58be1d3f3baf6c1eb631774aa1cb6c40c2ed32
+          command: ["/bin/bash", "/scripts/register.sh"]
           env:
             - name: RUNNER_NAME
               value: k8s-zenhealth-checks
@@ -61,8 +61,6 @@ spec:
               value: https://github.com/pacholoamit/ZenHealth
             - name: RUNNER_LABELS
               value: zenhealth-checks
-            - name: BUN_INSTALL_CACHE_DIR
-              value: /home/runner/_work/.bun-install-cache
             # Read only while the state volume is empty. The secret is there
             # only during a registration (README.md, "Register").
             - name: RUNNER_TOKEN
@@ -71,6 +69,33 @@ spec:
                   name: zenhealth-runner-registration
                   key: RUNNER_TOKEN
                   optional: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: state
+              mountPath: /runner-state
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+      containers:
+        - name: runner
+          # The ZenOS runners' image, by the same digest.
+          image: ghcr.io/pacholoamit/zenos-runner:2.337.0@sha256:2bd6878f57051b9b8ae46f858f58be1d3f3baf6c1eb631774aa1cb6c40c2ed32
+          # One job, and then a new container (scripts/one-job.sh). The checkout
+          # and the caches are in the container, so they go with it.
+          command: ["/usr/bin/tini", "--", "/bin/bash", "/scripts/one-job.sh"]
+          env:
+            - name: BUN_INSTALL_CACHE_DIR
+              value: /home/runner/_work/.bun-install-cache
           # A check that needs more than the limit is ended in its own container,
           # before the machine runs out for the apps beside it.
           resources:
@@ -90,15 +115,14 @@ spec:
           volumeMounts:
             - name: state
               mountPath: /runner-state
-            - name: work
-              mountPath: /home/runner/_work
+              readOnly: true
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
       volumes:
-        # The checkout and the package caches rebuild themselves, so they go
-        # with the pod. As Longhorn volumes they would claim disk that
-        # k3s-node-3 has no more of to promise.
-        - name: work
-          emptyDir:
-            sizeLimit: 8Gi
+        - name: scripts
+          configMap:
+            name: zenhealth-runner-scripts
   volumeClaimTemplates:
     - metadata:
         name: state

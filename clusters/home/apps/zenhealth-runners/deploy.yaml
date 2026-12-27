@@ -60,6 +60,9 @@ spec:
               value: https://github.com/pacholoamit/ZenHealth
             - name: RUNNER_LABELS
               value: zenhealth-deploy
+            # Refuses every job but the deploy of `main`, before its first step.
+            - name: ACTIONS_RUNNER_HOOK_JOB_STARTED
+              value: /scripts/only-main.sh
             - name: BUN_INSTALL_CACHE_DIR
               value: /home/runner/_work/.bun-install-cache
             # Read only while the state volume is empty. The secret is there
@@ -89,7 +92,13 @@ spec:
               mountPath: /runner-state
             - name: work
               mountPath: /home/runner/_work
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
       volumes:
+        - name: scripts
+          configMap:
+            name: zenhealth-runner-scripts
         # The checkout and the package caches rebuild themselves, so they go
         # with the pod. As Longhorn volumes they would claim disk that
         # k3s-node-3 has no more of to promise.

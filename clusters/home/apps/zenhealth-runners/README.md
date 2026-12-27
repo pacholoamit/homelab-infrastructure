@@ -2,8 +2,7 @@
 
 Two self-hosted GitHub Actions runners for `pacholoamit/ZenHealth`. GitHub ties a runner to one repository, so the
 ZenOS runners beside them (`../zenos-runners`) cannot take ZenHealth's jobs. They share the ZenOS runners' image and
-the namespace `github-runners`, which are described there. A runner's identity is on a small Longhorn volume. Its
-checkout and caches are in the pod and go with it: the first job after a restart takes longer.
+the namespace `github-runners`, which are described there. A runner's identity is on a small Longhorn volume.
 
 | Runner | Label | StatefulSet | What runs on it |
 |---|---|---|---|
@@ -11,7 +10,17 @@ checkout and caches are in the pod and go with it: the first job after a restart
 | `k8s-zenhealth-deploy` | `zenhealth-deploy` | `deploy.yaml` | The deploy of `main`, with the deploy key. |
 
 **Never give one runner both labels.** What a pull request's code leaves behind on a runner would be there when the
-key is.
+key is. What keeps them apart does not depend on ZenHealth's workflow files, which a pull request can change:
+
+- **The runner for deploys refuses** every job but that of `deploy-production.yml` on `main`, before its first step
+  (`scripts/only-main.sh`). If that workflow gets another name, change it there first.
+- **The runner for checks takes one job**, and then its container is made new from the image (`scripts/one-job.sh`), so
+  each check starts from nothing, as on GitHub's machines. Its identity is mounted read-only. After several jobs in a
+  row Kubernetes waits a little longer each time before it starts the container again, up to five minutes.
+- **Neither reaches anything at home**: only the internet and the cluster's DNS (`network.yaml`).
+
+What stays: code of a pull request can read the identity of the runner for checks. Whoever has it could answer
+ZenHealth's checks in its place. No key is ever there.
 
 Releases of ZenHealth do not run here: they need Windows and a Mac, and a Linux machine that is thrown away afterwards.
 
