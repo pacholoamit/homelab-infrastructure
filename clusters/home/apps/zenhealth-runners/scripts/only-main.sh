@@ -4,7 +4,7 @@
 # them. A pull request can write this runner's label into its own copy of a
 # workflow, so the runner itself has to refuse.
 if [ "${GITHUB_REF:-}" = refs/heads/main ]; then
-  for workflow in deploy-production agent-installers labs-installers; do
+  for workflow in deploy-production labs-installers; do
     if [ "${GITHUB_WORKFLOW_REF:-}" = "pacholoamit/ZenHealth/.github/workflows/$workflow.yml@refs/heads/main" ]; then
       exit 0
     fi

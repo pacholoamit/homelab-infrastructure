@@ -12,7 +12,7 @@ and nothing else: the image is GitHub's own. A runner's identity is on a small L
 **Never give one runner both labels.** What a pull request's code leaves behind on a runner would be there when the
 key is. What keeps them apart does not depend on ZenHealth's workflow files, which a pull request can change:
 
-- **The runner for deploys refuses** every job that is not of `deploy-production.yml`, `agent-installers.yml` or
+- **The runner for deploys refuses** every job that is not of `deploy-production.yml` or
   `labs-installers.yml` on `main`, before its first step (`scripts/only-main.sh`). If one of them gets another name,
   change it there first.
 - **A runner takes one job**, and then its container is made new from the image (`scripts/one-job.sh`). Its identity is
