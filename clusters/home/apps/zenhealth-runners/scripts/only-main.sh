@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # ACTIONS_RUNNER_HOOK_JOB_STARTED on the runner for deploys: runs before the
-# first step of every job, and lets only the deploy of `main` go on. A pull
-# request can write this runner's label into its own copy of a workflow, so the
-# runner itself has to refuse.
-only="pacholoamit/ZenHealth/.github/workflows/deploy-production.yml@refs/heads/main"
-if [ "${GITHUB_WORKFLOW_REF:-}" = "$only" ] && [ "${GITHUB_REF:-}" = refs/heads/main ]; then
-  exit 0
+# first step of every job, and lets only these workflows go on, as `main` has
+# them. A pull request can write this runner's label into its own copy of a
+# workflow, so the runner itself has to refuse.
+if [ "${GITHUB_REF:-}" = refs/heads/main ]; then
+  for workflow in deploy-production agent-installers labs-installers; do
+    if [ "${GITHUB_WORKFLOW_REF:-}" = "pacholoamit/ZenHealth/.github/workflows/$workflow.yml@refs/heads/main" ]; then
+      exit 0
+    fi
+  done
 fi
 
-said="Refused: this machine takes the deploy of main and nothing else, not ${GITHUB_WORKFLOW_REF:-a job that does not say what it is}."
+said="Refused: this machine takes the workflows of main and nothing else, not ${GITHUB_WORKFLOW_REF:-a job that does not say what it is}."
 echo "$said"
 echo "$said" > /proc/1/fd/1 || true
 

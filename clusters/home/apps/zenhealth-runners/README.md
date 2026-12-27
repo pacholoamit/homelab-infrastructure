@@ -7,13 +7,14 @@ and nothing else: the image is GitHub's own. A runner's identity is on a small L
 | Runner | Label | StatefulSet | What runs on it |
 |---|---|---|---|
 | `k8s-zenhealth-checks` | `zenhealth-checks` | `checks.yaml` | Checks: what a pull request brings. Never a key. |
-| `k8s-zenhealth-deploy` | `zenhealth-deploy` | `deploy.yaml` | The deploy of `main`, with the deploy key. |
+| `k8s-zenhealth-deploy` | `zenhealth-deploy` | `deploy.yaml` | The deploy of `main`, with the deploy key, and whether there is a version to release. |
 
 **Never give one runner both labels.** What a pull request's code leaves behind on a runner would be there when the
 key is. What keeps them apart does not depend on ZenHealth's workflow files, which a pull request can change:
 
-- **The runner for deploys refuses** every job but that of `deploy-production.yml` on `main`, before its first step
-  (`scripts/only-main.sh`). If that workflow gets another name, change it there first.
+- **The runner for deploys refuses** every job that is not of `deploy-production.yml`, `agent-installers.yml` or
+  `labs-installers.yml` on `main`, before its first step (`scripts/only-main.sh`). If one of them gets another name,
+  change it there first.
 - **A runner takes one job**, and then its container is made new from the image (`scripts/one-job.sh`), so each job
   starts from nothing, as on GitHub's machines. Its identity is mounted read-only. After several jobs in a row
   Kubernetes waits a little longer each time before it starts the container again, up to five minutes.
